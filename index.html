@@ -102,14 +102,18 @@
     #article-container {
       flex: 1;
       height: 100vh;
-      overflow-y: scroll;
+      overflow: hidden;
       background: #fff;
     }
 
-    /* Match Wikipedia's Vector 2022 content area */
     #article-inner {
-      max-width: 960px;
-      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* width, marginLeft, zoom set dynamically by fitToScreen().
+       CSS zoom shrinks the element in parent layout-space so no overflow occurs,
+       while text inside still reflows at the wider internal width. */
+    #zoom-content {
       padding: 24px 24px 80px;
     }
 
@@ -239,9 +243,11 @@
   <!-- Right: article reading area -->
   <div id="article-container">
     <div id="article-inner">
-      <div id="title-area"></div>
-      <div class="mw-content-ltr mw-parser-output" lang="en" dir="ltr" id="content-area">
-        <div id="loading">Loading article…</div>
+      <div id="zoom-content">
+        <div id="title-area"></div>
+        <div class="mw-content-ltr mw-parser-output" lang="en" dir="ltr" id="content-area">
+          <div id="loading">Loading article…</div>
+        </div>
       </div>
     </div>
   </div>
@@ -384,6 +390,57 @@
     return result;
   }
 
+  // ── Fit article to viewport ──
+  // Resets zoom to 1 (invisible — browser renders only the final state per frame),
+  // reads the natural scrollHeight, then sets zoom so content exactly fills the viewport.
+
+  let fitDelayTimer = null;
+
+  function fitToScreen() {
+    const zoomContent = document.getElementById('zoom-content');
+    const container = document.getElementById('article-container');
+    if (!zoomContent) return;
+
+    const W = container.clientWidth;
+    const H = container.clientHeight;
+    const targetVisualWidth = W * 0.9;
+
+    // Reset to natural size so scrollHeight is accurate
+    zoomContent.style.zoom = '1';
+    zoomContent.style.width = targetVisualWidth + 'px';
+    zoomContent.style.marginLeft = (W * 0.05) + 'px';
+    void zoomContent.offsetHeight; // force reflow
+
+    const h1 = zoomContent.scrollHeight;
+    const scale1 = Math.min(1, H / h1);
+
+    if (scale1 >= 1) return; // fits without zooming
+
+    // Expand internal width so text reflows at wider columns (more words per line).
+    // CSS zoom = scale makes the element occupy (expandedWidth × scale) in parent
+    // layout — no overflow possible, since expandedWidth × scale ≈ targetVisualWidth.
+    const expandedWidth = targetVisualWidth / scale1;
+    zoomContent.style.width = expandedWidth + 'px';
+    void zoomContent.offsetHeight;
+
+    const h2 = zoomContent.scrollHeight;
+    const scale2 = Math.min(1, H / h2);
+
+    // Visual width in parent layout = expandedWidth × scale2
+    const visualWidth = expandedWidth * scale2;
+    zoomContent.style.marginLeft = Math.max(0, (W - visualWidth) / 2) + 'px';
+    zoomContent.style.zoom = String(scale2);
+  }
+
+  // Also re-fit after transitions settle (content height changes during transition,
+  // so the immediate fit may be slightly off).
+  function scheduleFit() {
+    clearTimeout(fitDelayTimer);
+    fitDelayTimer = setTimeout(fitToScreen, 600);
+  }
+
+  window.addEventListener('resize', fitToScreen);
+
   // ── Article rendering ──
 
   function updateState(newStep, force = false) {
@@ -419,6 +476,9 @@
         });
       }
     }
+
+    requestAnimationFrame(fitToScreen);
+    scheduleFit();
   }
 
   async function loadArticle() {
@@ -475,9 +535,10 @@
           el.style.maxHeight = (el.scrollHeight + 10) + 'px';
         });
 
-      // Show full article
+      // Show full article then fit to screen
       updateState(0, true);
       stepLabel.textContent = computeStepLabel(0);
+      fitToScreen();
     });
   }
 
