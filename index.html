@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Apollo 6 — Scroll to Compress</title>
+  <!-- Wikipedia's own stylesheets -->
+  <link rel="stylesheet" href="https://en.wikipedia.org/w/load.php?lang=en&modules=ext.cite.styles%7Cext.uls.interlanguage%7Cext.visualEditor.desktopArticleTarget.noscript%7Cext.wikimediaBadges%7Cext.wikimediamessages.styles%7Cjquery.makeCollapsible.styles%7Cskins.vector.icons%2Cstyles%7Cskins.vector.search.codex.styles%7Cwikibase.client.init&only=styles&skin=vector-2022">
+  <link rel="stylesheet" href="https://en.wikipedia.org/w/load.php?lang=en&modules=site.styles&only=styles&skin=vector-2022">
+
+  <style>
+    /* ── Layout (our chrome, not Wikipedia's) ── */
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+    }
+
+    #app {
+      display: flex;
+      height: 100vh;
+    }
+
+    /* Left compression scrollbar */
+    #compression-bar {
+      width: 60px;
+      flex-shrink: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 0;
+      background: #f8f9fa;
+      border-right: 1px solid #a2a9b1;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .bar-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #72777d;
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    #compress-track {
+      flex: 1;
+      width: 4px;
+      background: #c8ccd1;
+      border-radius: 2px;
+      position: relative;
+      cursor: pointer;
+      margin: 10px 0;
+    }
+
+    .tick {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 8px;
+      height: 1px;
+      background: #a2a9b1;
+    }
+
+    #compress-thumb {
+      width: 18px;
+      height: 18px;
+      background: #3366cc;
+      border-radius: 50%;
+      position: absolute;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      top: 0%;
+      cursor: grab;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+      transition: top 0.12s ease, background 0.15s;
+      z-index: 2;
+    }
+
+    #compress-thumb:hover { background: #2a4b8d; }
+    #compress-thumb.dragging { cursor: grabbing; transition: none; }
+
+    #step-label {
+      position: absolute;
+      left: 26px;
+      transform: translateY(-50%);
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 10px;
+      color: #54595d;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Right article panel */
+    #article-container {
+      flex: 1;
+      height: 100vh;
+      overflow-y: scroll;
+      background: #fff;
+    }
+
+    /* Match Wikipedia's Vector 2022 content area */
+    #article-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 24px 80px;
+    }
+
+    /* ── Section containers ── */
+
+    .section-el {
+      overflow: hidden;
+      opacity: 1;
+      max-height: 10000px; /* overridden per-element after render */
+      transition:
+        opacity 0.4s ease,
+        max-height 0.5s ease,
+        margin-top 0.4s ease,
+        margin-bottom 0.4s ease;
+    }
+
+    .section-el.section-hidden {
+      opacity: 0;
+      max-height: 0 !important;
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+    }
+
+    /* Infobox section: must float right with overflow visible for table layout.
+       The generic overflow:hidden would trap the float inside the wrapper. */
+    #sec-infobox {
+      float: right;
+      clear: right;
+      overflow: visible !important;
+      max-height: none !important;
+      margin-left: 1em;
+      margin-bottom: 0.5em;
+      /* No opacity/max-height transition — use display:none instead */
+      transition: none;
+    }
+    #sec-infobox.section-hidden {
+      display: none !important;
+      float: none;
+    }
+
+    /* ── Item-level visibility ── */
+
+    /* Sentence spans: instant hide so the leading space collapses cleanly */
+    span[data-item].item-hidden {
+      display: none;
+    }
+
+    /* Paragraphs where data-item is on the <p> itself (single-sentence paragraphs) */
+    p[data-item] {
+      overflow: hidden;
+      transition: opacity 0.4s ease, max-height 0.5s ease,
+                  margin-top 0.4s ease, margin-bottom 0.4s ease;
+    }
+    p[data-item].item-hidden {
+      opacity: 0;
+      max-height: 0 !important;
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+    }
+
+    /* Figures */
+    figure[data-item] {
+      overflow: hidden;
+      transition: opacity 0.4s ease, max-height 0.5s ease,
+                  margin-top 0.4s ease, margin-bottom 0.4s ease;
+    }
+    figure[data-item].item-hidden {
+      opacity: 0;
+      max-height: 0 !important;
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+    }
+
+    /* Lists */
+    ul[data-item], ol[data-item] {
+      overflow: hidden;
+      transition: opacity 0.4s ease, max-height 0.5s ease,
+                  margin-top 0.4s ease, margin-bottom 0.4s ease;
+    }
+    ul[data-item].item-hidden, ol[data-item].item-hidden {
+      opacity: 0;
+      max-height: 0 !important;
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+    }
+
+    /* Infobox rows: max-height doesn't work on <tr>, use display:none */
+    tr[data-item].item-hidden {
+      display: none;
+    }
+
+    /* Paragraphs whose every sentence span is hidden — collapse the <p> shell */
+    p.sentences-all-hidden {
+      display: none;
+    }
+
+    /* ── Clearfix ── */
+    .mw-parser-output::after, #content-area::after {
+      content: '';
+      display: table;
+      clear: both;
+    }
+
+    /* Loading */
+    #loading {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #72777d;
+      font-size: 0.88rem;
+      padding: 20px 0;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Left: compression scrollbar -->
+  <div id="compression-bar">
+    <div class="bar-label">Full<br>article</div>
+    <div id="compress-track">
+      <div id="compress-thumb">
+        <div id="step-label">Full article</div>
+      </div>
+    </div>
+    <div class="bar-label">Title<br>only</div>
+  </div>
+
+  <!-- Right: article reading area -->
+  <div id="article-container">
+    <div id="article-inner">
+      <div id="title-area"></div>
+      <div class="mw-content-ltr mw-parser-output" lang="en" dir="ltr" id="content-area">
+        <div id="loading">Loading article…</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<script>
+  let currentStep = 0;
+  let TOTAL_STEPS = 0;
+  let articleData = null;
+
+  // ── Compression scrollbar logic ──
+
+  const track    = document.getElementById('compress-track');
+  const thumb    = document.getElementById('compress-thumb');
+  const stepLabel = document.getElementById('step-label');
+
+  // step=0 → full article (thumb at top, f=0)
+  // step=TOTAL_STEPS → title only (thumb at bottom, f=1)
+  function fractionToStep(f) {
+    return Math.round(f * TOTAL_STEPS);
+  }
+  function stepToFraction(step) {
+    return TOTAL_STEPS > 0 ? step / TOTAL_STEPS : 0;
+  }
+
+  function computeStepLabel(step) {
+    if (!articleData) return 'Full article';
+    if (step === 0) return 'Full article';
+    if (step >= TOTAL_STEPS) return 'Title only';
+
+    // Find which section is currently being compressed (the boundary section)
+    let remaining = step;
+    for (const section of articleData.sections) {
+      const L = section.removal_sequence.length;
+      if (remaining <= L) {
+        const heading = section.heading_html
+          ? section.heading_html.replace(/<[^>]+>/g, '').trim()
+          : section.id;
+        return heading.substring(0, 24);
+      }
+      remaining -= L;
+    }
+    return 'Compressed';
+  }
+
+  function setThumbFraction(f) {
+    f = Math.max(0, Math.min(1, f));
+    thumb.style.top = (f * 100) + '%';
+    const step = fractionToStep(f);
+    stepLabel.textContent = computeStepLabel(step);
+    updateState(step);
+  }
+
+  function trackFractionFromEvent(e) {
+    const rect = track.getBoundingClientRect();
+    return (e.clientY - rect.top) / rect.height;
+  }
+
+  // Click on track
+  track.addEventListener('click', e => {
+    if (e.target === thumb) return;
+    setThumbFraction(trackFractionFromEvent(e));
+  });
+
+  // Drag thumb
+  let dragging = false;
+  thumb.addEventListener('mousedown', e => {
+    dragging = true;
+    thumb.classList.add('dragging');
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    setThumbFraction(trackFractionFromEvent(e));
+  });
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    thumb.classList.remove('dragging');
+  });
+
+  // Scroll wheel on the compression bar
+  // scroll down → compress more → increase step
+  document.getElementById('compression-bar').addEventListener('wheel', e => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? 1 : -1;
+    const newStep = Math.max(0, Math.min(TOTAL_STEPS, currentStep + delta));
+    setThumbFraction(stepToFraction(newStep));
+  }, { passive: false });
+
+  // Touch support
+  let touchStartY = null;
+  let touchStartFraction = null;
+  document.getElementById('compression-bar').addEventListener('touchstart', e => {
+    touchStartY = e.touches[0].clientY;
+    touchStartFraction = stepToFraction(currentStep);
+    e.preventDefault();
+  }, { passive: false });
+  document.getElementById('compression-bar').addEventListener('touchmove', e => {
+    const rect = track.getBoundingClientRect();
+    const dy = e.touches[0].clientY - touchStartY;
+    setThumbFraction(touchStartFraction + dy / rect.height);
+    e.preventDefault();
+  }, { passive: false });
+
+  // ── State computation ──
+  // sections are ordered least→most important (index 0 = first to be fully removed).
+  // step=0: all sections at full text (versionIdx=0).
+  // step=total_steps: all sections hidden (versionIdx=removal_sequence.length).
+  // In between, the "boundary" section is being incrementally compressed.
+
+  function stateAtStep(sections, step) {
+    // Returns Map<sectionId, versionIdx>
+    // versionIdx=0: full text
+    // 0<versionIdx<seqLen: partially compressed (first versionIdx items hidden)
+    // versionIdx>=seqLen: section hidden
+    const result = new Map();
+    let remaining = step;
+    let pastBoundary = false;
+
+    for (const section of sections) {
+      const L = section.removal_sequence.length;
+      let versionIdx;
+
+      if (pastBoundary) {
+        versionIdx = 0; // more-important sections stay at full text
+      } else if (remaining === 0) {
+        versionIdx = 0;
+        pastBoundary = true;
+      } else if (remaining < L) {
+        versionIdx = remaining;
+        pastBoundary = true;
+      } else {
+        versionIdx = L; // fully consumed → section hidden
+        remaining -= L;
+      }
+
+      result.set(section.id, versionIdx);
+    }
+    return result;
+  }
+
+  // ── Article rendering ──
+
+  function updateState(newStep, force = false) {
+    if (!articleData) return;
+    if (newStep === currentStep && !force) return;
+    currentStep = newStep;
+
+    const state = stateAtStep(articleData.sections, newStep);
+
+    for (const section of articleData.sections) {
+      const sectionDiv = document.getElementById('sec-' + section.id);
+      if (!sectionDiv) continue;
+
+      const versionIdx = state.get(section.id);
+      const seqLen = section.removal_sequence.length;
+      const sectionHidden = versionIdx >= seqLen;
+
+      sectionDiv.classList.toggle('section-hidden', sectionHidden);
+
+      if (!sectionHidden) {
+        const hiddenItems = new Set(section.removal_sequence.slice(0, versionIdx));
+
+        sectionDiv.querySelectorAll('[data-item]').forEach(el => {
+          el.classList.toggle('item-hidden', hiddenItems.has(el.dataset.item));
+        });
+
+        // Hide paragraphs whose every sentence span is now hidden
+        sectionDiv.querySelectorAll('p').forEach(p => {
+          const spans = p.querySelectorAll('span[data-item]');
+          if (!spans.length) return; // single-sentence p (data-item on <p> itself) — handled above
+          const allHidden = Array.from(spans).every(s => s.classList.contains('item-hidden'));
+          p.classList.toggle('sentences-all-hidden', allHidden);
+        });
+      }
+    }
+  }
+
+  async function loadArticle() {
+    const res = await fetch('./article.json');
+    if (!res.ok) throw new Error(`Failed to load article.json (${res.status})`);
+    articleData = await res.json();
+    TOTAL_STEPS = articleData.total_steps ||
+      articleData.sections.reduce((s, sec) => s + sec.removal_sequence.length, 0);
+
+    const titleArea   = document.getElementById('title-area');
+    const contentArea = document.getElementById('content-area');
+    contentArea.innerHTML = '';
+
+    // Inject template CSS (infobox, images, etc.)
+    if (articleData.styles_html) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = articleData.styles_html;
+      tmp.querySelectorAll('style').forEach(s => document.head.appendChild(s));
+    }
+
+    // Render title
+    titleArea.innerHTML = articleData.title_html || '';
+
+    // Render sections in their original Wikipedia article order (importance ranking
+    // only affects stateAtStep, not visual position).
+    const renderOrder = [...articleData.sections].sort(
+      (a, b) => (a.original_index ?? 0) - (b.original_index ?? 0)
+    );
+
+    for (const section of renderOrder) {
+      const div = document.createElement('div');
+      div.className = 'section-el';
+      div.id = 'sec-' + section.id;
+
+      let inner = '';
+      if (section.heading_html) {
+        inner += '<div class="section-heading">' + section.heading_html + '</div>';
+      }
+      inner += '<div class="section-content">' + section.base_html + '</div>';
+      div.innerHTML = inner;
+
+      contentArea.appendChild(div);
+    }
+
+    // Measure precise max-heights for smooth collapse transitions (skip infobox)
+    requestAnimationFrame(() => {
+      contentArea.querySelectorAll('.section-el:not(#sec-infobox)').forEach(el => {
+        el.style.maxHeight = (el.scrollHeight + 20) + 'px';
+      });
+
+      // Also measure block items (p[data-item], figure, ul, ol with data-item)
+      contentArea.querySelectorAll('p[data-item], figure[data-item], ul[data-item], ol[data-item]')
+        .forEach(el => {
+          el.style.maxHeight = (el.scrollHeight + 10) + 'px';
+        });
+
+      // Show full article
+      updateState(0, true);
+      stepLabel.textContent = computeStepLabel(0);
+    });
+  }
+
+  // Initialise thumb at top (step 0 = full article)
+  setThumbFraction(0);
+
+  loadArticle().catch(err => {
+    const loading = document.getElementById('loading');
+    if (loading) {
+      loading.textContent = `Error: ${err.message}`;
+      loading.style.color = '#c00';
+    }
+  });
+</script>
+</body>
+</html>

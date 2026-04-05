@@ -1,0 +1,15 @@
+{
+  "name": "scroll-news",
+  "version": "1.0.0",
+  "description": "Wikipedia article scroll compression demo",
+  "scripts": {
+    "preprocess": "node --env-file=.env preprocess.js",
+    "serve": "python3 -m http.server 8080"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
