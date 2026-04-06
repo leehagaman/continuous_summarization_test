@@ -104,16 +104,17 @@
       height: 100vh;
       overflow: hidden;
       background: #fff;
+      position: relative;
     }
 
-    #article-inner {
-      width: 100%;
-    }
-
-    /* width, marginLeft, zoom set dynamically by fitToScreen().
-       CSS zoom shrinks the element in parent layout-space so no overflow occurs,
-       while text inside still reflows at the wider internal width. */
+    /* width, left, transform set dynamically by fitToScreen().
+       position:absolute + transform:scale() is used instead of CSS zoom because
+       transform never affects scrollHeight, making measurements exact and reliable. */
     #zoom-content {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: top left;
       padding: 24px 24px 80px;
     }
 
@@ -121,20 +122,10 @@
 
     .section-el {
       overflow: hidden;
-      opacity: 1;
-      max-height: 10000px; /* overridden per-element after render */
-      transition:
-        opacity 0.4s ease,
-        max-height 0.5s ease,
-        margin-top 0.4s ease,
-        margin-bottom 0.4s ease;
     }
 
     .section-el.section-hidden {
-      opacity: 0;
-      max-height: 0 !important;
-      margin-top: 0 !important;
-      margin-bottom: 0 !important;
+      display: none !important;
     }
 
     /* Infobox section: must float right with overflow visible for table layout.
@@ -162,42 +153,18 @@
     }
 
     /* Paragraphs where data-item is on the <p> itself (single-sentence paragraphs) */
-    p[data-item] {
-      overflow: hidden;
-      transition: opacity 0.4s ease, max-height 0.5s ease,
-                  margin-top 0.4s ease, margin-bottom 0.4s ease;
-    }
     p[data-item].item-hidden {
-      opacity: 0;
-      max-height: 0 !important;
-      margin-top: 0 !important;
-      margin-bottom: 0 !important;
+      display: none !important;
     }
 
     /* Figures */
-    figure[data-item] {
-      overflow: hidden;
-      transition: opacity 0.4s ease, max-height 0.5s ease,
-                  margin-top 0.4s ease, margin-bottom 0.4s ease;
-    }
     figure[data-item].item-hidden {
-      opacity: 0;
-      max-height: 0 !important;
-      margin-top: 0 !important;
-      margin-bottom: 0 !important;
+      display: none !important;
     }
 
     /* Lists */
-    ul[data-item], ol[data-item] {
-      overflow: hidden;
-      transition: opacity 0.4s ease, max-height 0.5s ease,
-                  margin-top 0.4s ease, margin-bottom 0.4s ease;
-    }
     ul[data-item].item-hidden, ol[data-item].item-hidden {
-      opacity: 0;
-      max-height: 0 !important;
-      margin-top: 0 !important;
-      margin-bottom: 0 !important;
+      display: none !important;
     }
 
     /* Infobox rows: max-height doesn't work on <tr>, use display:none */
@@ -215,6 +182,24 @@
       content: '';
       display: table;
       clear: both;
+    }
+
+    /* Simplified view: hide images and infobox so zoom calculation is pure text */
+    figure, #sec-infobox {
+      display: none !important;
+    }
+
+    /* Debug: shows the intended text boundary (90% width, full height, centered) */
+    #debug-box {
+      position: absolute;
+      top: 0;
+      left: 5%;
+      width: 90%;
+      height: 100%;
+      border: 2px solid red;
+      pointer-events: none;
+      z-index: 9999;
+      box-sizing: border-box;
     }
 
     /* Loading */
@@ -242,12 +227,11 @@
 
   <!-- Right: article reading area -->
   <div id="article-container">
-    <div id="article-inner">
-      <div id="zoom-content">
-        <div id="title-area"></div>
-        <div class="mw-content-ltr mw-parser-output" lang="en" dir="ltr" id="content-area">
-          <div id="loading">Loading article…</div>
-        </div>
+    <div id="debug-box"></div>
+    <div id="zoom-content">
+      <div id="title-area"></div>
+      <div class="mw-content-ltr mw-parser-output" lang="en" dir="ltr" id="content-area">
+        <div id="loading">Loading article…</div>
       </div>
     </div>
   </div>
@@ -391,10 +375,9 @@
   }
 
   // ── Fit article to viewport ──
-  // Resets zoom to 1 (invisible — browser renders only the final state per frame),
-  // reads the natural scrollHeight, then sets zoom so content exactly fills the viewport.
-
-  let fitDelayTimer = null;
+  // Two-pass zoom: measure height at target width, expand width by 1/√scale so text
+  // reflows onto fewer lines, then zoom to fit. The √scale expansion is optimal for
+  // linear text (balances height and width constraints) and keeps visual width ≤ 90% W.
 
   function fitToScreen() {
     const zoomContent = document.getElementById('zoom-content');
@@ -405,38 +388,37 @@
     const H = container.clientHeight;
     const targetVisualWidth = W * 0.9;
 
-    // Reset to natural size so scrollHeight is accurate
-    zoomContent.style.zoom = '1';
+    // Reset transform so scrollHeight is never affected by a stale scale.
+    // transform: scale() is the key insight: unlike CSS zoom, transform never
+    // affects scrollHeight, so measurements are always exact pre-transform values.
+    zoomContent.style.transform = 'none';
     zoomContent.style.width = targetVisualWidth + 'px';
-    zoomContent.style.marginLeft = (W * 0.05) + 'px';
-    void zoomContent.offsetHeight; // force reflow
-
+    void zoomContent.offsetHeight; // force layout
     const h1 = zoomContent.scrollHeight;
-    const scale1 = Math.min(1, H / h1);
 
-    if (scale1 >= 1) return; // fits without zooming
+    if (h1 <= H) {
+      // Content fits — center it.
+      zoomContent.style.left = Math.round((W - targetVisualWidth) / 2) + 'px';
+      return;
+    }
 
-    // Expand internal width so text reflows at wider columns (more words per line).
-    // CSS zoom = scale makes the element occupy (expandedWidth × scale) in parent
-    // layout — no overflow possible, since expandedWidth × scale ≈ targetVisualWidth.
-    const expandedWidth = targetVisualWidth / scale1;
+    // Pass 2: expand width by 1/√scale1 so text reflows onto fewer lines.
+    // The cap ensures visual width ≤ targetVisualWidth (preserving side margins).
+    const scale1 = H / h1;
+    const expandedWidth = targetVisualWidth / Math.sqrt(scale1);
     zoomContent.style.width = expandedWidth + 'px';
-    void zoomContent.offsetHeight;
-
+    void zoomContent.offsetHeight; // force layout
     const h2 = zoomContent.scrollHeight;
-    const scale2 = Math.min(1, H / h2);
 
-    // Visual width in parent layout = expandedWidth × scale2
+    // Since transform never affects scrollHeight, H / h2 is the exact scale needed.
+    // Cap at √scale1 to guarantee visual width ≤ targetVisualWidth.
+    const scale2 = Math.min(H / h2, Math.sqrt(scale1));
     const visualWidth = expandedWidth * scale2;
-    zoomContent.style.marginLeft = Math.max(0, (W - visualWidth) / 2) + 'px';
-    zoomContent.style.zoom = String(scale2);
-  }
 
-  // Also re-fit after transitions settle (content height changes during transition,
-  // so the immediate fit may be slightly off).
-  function scheduleFit() {
-    clearTimeout(fitDelayTimer);
-    fitDelayTimer = setTimeout(fitToScreen, 600);
+    // With transform-origin: top left, the element's top-left corner stays at `left`.
+    // So left = (W - visualWidth) / 2 gives perfect centering — no division by scale.
+    zoomContent.style.left = Math.round((W - visualWidth) / 2) + 'px';
+    zoomContent.style.transform = `scale(${scale2})`;
   }
 
   window.addEventListener('resize', fitToScreen);
@@ -478,7 +460,6 @@
     }
 
     requestAnimationFrame(fitToScreen);
-    scheduleFit();
   }
 
   async function loadArticle() {
@@ -523,19 +504,7 @@
       contentArea.appendChild(div);
     }
 
-    // Measure precise max-heights for smooth collapse transitions (skip infobox)
     requestAnimationFrame(() => {
-      contentArea.querySelectorAll('.section-el:not(#sec-infobox)').forEach(el => {
-        el.style.maxHeight = (el.scrollHeight + 20) + 'px';
-      });
-
-      // Also measure block items (p[data-item], figure, ul, ol with data-item)
-      contentArea.querySelectorAll('p[data-item], figure[data-item], ul[data-item], ol[data-item]')
-        .forEach(el => {
-          el.style.maxHeight = (el.scrollHeight + 10) + 'px';
-        });
-
-      // Show full article then fit to screen
       updateState(0, true);
       stepLabel.textContent = computeStepLabel(0);
       fitToScreen();
