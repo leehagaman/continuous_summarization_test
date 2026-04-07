@@ -114,64 +114,12 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
 
-    /* ── Section containers ── */
-
-    .section-el {
-      overflow: hidden;
-    }
-
-    .section-el.section-hidden {
-      display: none !important;
-    }
-
-    /* Infobox section: must float right with overflow visible for table layout. */
-    #sec-infobox {
-      float: right;
-      clear: right;
-      overflow: visible !important;
-      max-height: none !important;
-      margin-left: 1em;
-      margin-bottom: 0.5em;
-      transition: none;
-    }
-    #sec-infobox.section-hidden {
-      display: none !important;
-      float: none;
-    }
-
-    /* ── Item-level visibility ── */
-
-    span[data-item].item-hidden {
-      display: none;
-    }
-
-    p[data-item].item-hidden {
-      display: none !important;
-    }
-
-    figure[data-item].item-hidden {
-      display: none !important;
-    }
-
-    ul[data-item].item-hidden, ol[data-item].item-hidden {
-      display: none !important;
-    }
-
-    tr[data-item].item-hidden {
-      display: none;
-    }
-
-    p.sentences-all-hidden {
-      display: none;
-    }
-
-    /* ── Clearfix ── */
+    /* ── Clearfix for floated infobox ── */
     .mw-parser-output::after, #content-area::after {
       content: '';
       display: table;
       clear: both;
     }
-
 
     /* Loading */
     #loading {
@@ -228,22 +176,10 @@
   }
 
   function computeStepLabel(step) {
-    if (!articleData) return 'Full article';
     if (step === 0) return 'Full article';
     if (step >= TOTAL_STEPS) return 'Title only';
-
-    let remaining = step;
-    for (const section of articleData.sections) {
-      const L = section.removal_sequence.length;
-      if (remaining <= L) {
-        const heading = section.heading_html
-          ? section.heading_html.replace(/<[^>]+>/g, '').trim()
-          : section.id;
-        return heading.substring(0, 24);
-      }
-      remaining -= L;
-    }
-    return 'Compressed';
+    const pct = Math.round((1 - step / TOTAL_STEPS) * 100);
+    return pct + '%';
   }
 
   function setThumbFraction(f) {
@@ -282,7 +218,7 @@
     indThumb.classList.remove('dragging');
   });
 
-  // Scroll wheel anywhere on the page — scroll down = more content (lower step)
+  // Scroll wheel — scroll down = more content (lower step)
   document.addEventListener('wheel', e => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? -1 : 1;
@@ -290,7 +226,7 @@
     setThumbFraction(stepToFraction(newStep));
   }, { passive: false });
 
-  // Touch support on the article
+  // Touch support
   let touchStartY = null;
   let touchStartFraction = null;
   document.getElementById('article-container').addEventListener('touchstart', e => {
@@ -304,35 +240,6 @@
     setThumbFraction(touchStartFraction + dy / rect.height);
     e.preventDefault();
   }, { passive: false });
-
-  // ── State computation ──
-
-  function stateAtStep(sections, step) {
-    const result = new Map();
-    let remaining = step;
-    let pastBoundary = false;
-
-    for (const section of sections) {
-      const L = section.removal_sequence.length;
-      let versionIdx;
-
-      if (pastBoundary) {
-        versionIdx = 0;
-      } else if (remaining === 0) {
-        versionIdx = 0;
-        pastBoundary = true;
-      } else if (remaining < L) {
-        versionIdx = remaining;
-        pastBoundary = true;
-      } else {
-        versionIdx = L;
-        remaining -= L;
-      }
-
-      result.set(section.id, versionIdx);
-    }
-    return result;
-  }
 
   // ── Fit article to viewport ──
   // Two-pass: measure height at target width, expand width by 1/√scale so text
@@ -378,54 +285,30 @@
 
   window.addEventListener('resize', fitToScreen);
 
-  // ── Article rendering ──
+  // ── State update ──
+
+  const contentArea = document.getElementById('content-area');
 
   function updateState(newStep, force = false) {
     if (!articleData) return;
     if (newStep === currentStep && !force) return;
     currentStep = newStep;
 
-    const state = stateAtStep(articleData.sections, newStep);
-
-    for (const section of articleData.sections) {
-      const sectionDiv = document.getElementById('sec-' + section.id);
-      if (!sectionDiv) continue;
-
-      const versionIdx = state.get(section.id);
-      const seqLen = section.removal_sequence.length;
-      const sectionHidden = versionIdx >= seqLen;
-
-      sectionDiv.classList.toggle('section-hidden', sectionHidden);
-
-      if (!sectionHidden) {
-        const hiddenItems = new Set(section.removal_sequence.slice(0, versionIdx));
-
-        sectionDiv.querySelectorAll('[data-item]').forEach(el => {
-          el.classList.toggle('item-hidden', hiddenItems.has(el.dataset.item));
-        });
-
-        sectionDiv.querySelectorAll('p').forEach(p => {
-          const spans = p.querySelectorAll('span[data-item]');
-          if (!spans.length) return;
-          const allHidden = Array.from(spans).every(s => s.classList.contains('item-hidden'));
-          p.classList.toggle('sentences-all-hidden', allHidden);
-        });
-      }
-    }
+    // steps[0] = full article, steps[TOTAL_STEPS] = empty (title only)
+    contentArea.innerHTML = articleData.steps[currentStep] || '';
 
     requestAnimationFrame(fitToScreen);
   }
+
+  // ── Article loading ──
 
   async function loadArticle() {
     const res = await fetch('./article.json');
     if (!res.ok) throw new Error(`Failed to load article.json (${res.status})`);
     articleData = await res.json();
-    TOTAL_STEPS = articleData.total_steps ||
-      articleData.sections.reduce((s, sec) => s + sec.removal_sequence.length, 0);
+    TOTAL_STEPS = articleData.steps.length - 1;
 
-    const titleArea   = document.getElementById('title-area');
-    const contentArea = document.getElementById('content-area');
-    contentArea.innerHTML = '';
+    const titleArea = document.getElementById('title-area');
 
     if (articleData.styles_html) {
       const tmp = document.createElement('div');
@@ -435,25 +318,6 @@
 
     titleArea.innerHTML = articleData.title_html || '';
 
-    const renderOrder = [...articleData.sections].sort(
-      (a, b) => (a.original_index ?? 0) - (b.original_index ?? 0)
-    );
-
-    for (const section of renderOrder) {
-      const div = document.createElement('div');
-      div.className = 'section-el';
-      div.id = 'sec-' + section.id;
-
-      let inner = '';
-      if (section.heading_html) {
-        inner += '<div class="section-heading">' + section.heading_html + '</div>';
-      }
-      inner += '<div class="section-content">' + section.base_html + '</div>';
-      div.innerHTML = inner;
-
-      contentArea.appendChild(div);
-    }
-
     requestAnimationFrame(() => {
       updateState(TOTAL_STEPS, true);
       stepLabel.textContent = computeStepLabel(TOTAL_STEPS);
@@ -461,7 +325,7 @@
     });
   }
 
-  // Initialise thumb at top (step 0 = full article)
+  // Initialise thumb at top (title only)
   setThumbFraction(0);
 
   loadArticle().catch(err => {
