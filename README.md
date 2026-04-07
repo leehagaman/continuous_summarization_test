@@ -58,3 +58,5 @@ continuous_summarization_test/
 │   └── Apollo 6 - Wikipedia.html        # Source article (save from browser: File > Save Page As > HTML Only)
 └── package.json
 ```
+
+Entirely vibe-coded with Anthropic Opus 4.6 Sonnet
