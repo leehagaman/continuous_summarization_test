@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://en.wikipedia.org/w/load.php?lang=en&modules=site.styles&only=styles&skin=vector-2022">
 
   <style>
-    /* ── Layout (our chrome, not Wikipedia's) ── */
+    /* ── Layout ── */
 
     *, *::before, *::after { box-sizing: border-box; }
 
@@ -21,86 +21,13 @@
     }
 
     #app {
-      display: flex;
       height: 100vh;
-    }
-
-    /* Left compression scrollbar */
-    #compression-bar {
-      width: 60px;
-      flex-shrink: 0;
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 20px 0;
-      background: #f8f9fa;
-      border-right: 1px solid #a2a9b1;
-      user-select: none;
-      -webkit-user-select: none;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-    }
-
-    .bar-label {
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #72777d;
-      text-align: center;
-      line-height: 1.3;
-    }
-
-    #compress-track {
-      flex: 1;
-      width: 4px;
-      background: #c8ccd1;
-      border-radius: 2px;
       position: relative;
-      cursor: pointer;
-      margin: 10px 0;
     }
 
-    .tick {
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 8px;
-      height: 1px;
-      background: #a2a9b1;
-    }
-
-    #compress-thumb {
-      width: 18px;
-      height: 18px;
-      background: #3366cc;
-      border-radius: 50%;
-      position: absolute;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      top: 0%;
-      cursor: grab;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.3);
-      transition: top 0.12s ease, background 0.15s;
-      z-index: 2;
-    }
-
-    #compress-thumb:hover { background: #2a4b8d; }
-    #compress-thumb.dragging { cursor: grabbing; transition: none; }
-
-    #step-label {
-      position: absolute;
-      left: 26px;
-      transform: translateY(-50%);
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-      font-size: 10px;
-      color: #54595d;
-      white-space: nowrap;
-      pointer-events: none;
-    }
-
-    /* Right article panel */
+    /* Article reading area — full viewport */
     #article-container {
-      flex: 1;
+      width: 100%;
       height: 100vh;
       overflow: hidden;
       background: #fff;
@@ -118,6 +45,75 @@
       padding: 24px 24px 80px;
     }
 
+    /* ── Right-side summary indicator ── */
+
+    #summary-indicator {
+      position: absolute;
+      right: 0;
+      top: 0;
+      height: 100%;
+      width: 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 0;
+      z-index: 100;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .ind-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #a2a9b1;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    #ind-track {
+      flex: 1;
+      width: 3px;
+      background: #dde0e4;
+      border-radius: 2px;
+      position: relative;
+      margin: 10px 0;
+      cursor: pointer;
+    }
+
+    #ind-thumb {
+      width: 14px;
+      height: 14px;
+      background: #3366cc;
+      border-radius: 50%;
+      position: absolute;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      top: 0%;
+      cursor: grab;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+      transition: background 0.15s;
+    }
+
+    #ind-thumb:hover { background: #2a4b8d; }
+    #ind-thumb.dragging { cursor: grabbing; transition: none; }
+
+    #step-label {
+      position: absolute;
+      right: 22px;
+      transform: translateY(-50%);
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 10px;
+      color: #54595d;
+      white-space: nowrap;
+      pointer-events: none;
+      background: rgba(255,255,255,0.92);
+      padding: 2px 5px;
+      border-radius: 3px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
     /* ── Section containers ── */
 
     .section-el {
@@ -128,8 +124,7 @@
       display: none !important;
     }
 
-    /* Infobox section: must float right with overflow visible for table layout.
-       The generic overflow:hidden would trap the float inside the wrapper. */
+    /* Infobox section: must float right with overflow visible for table layout. */
     #sec-infobox {
       float: right;
       clear: right;
@@ -137,7 +132,6 @@
       max-height: none !important;
       margin-left: 1em;
       margin-bottom: 0.5em;
-      /* No opacity/max-height transition — use display:none instead */
       transition: none;
     }
     #sec-infobox.section-hidden {
@@ -147,32 +141,26 @@
 
     /* ── Item-level visibility ── */
 
-    /* Sentence spans: instant hide so the leading space collapses cleanly */
     span[data-item].item-hidden {
       display: none;
     }
 
-    /* Paragraphs where data-item is on the <p> itself (single-sentence paragraphs) */
     p[data-item].item-hidden {
       display: none !important;
     }
 
-    /* Figures */
     figure[data-item].item-hidden {
       display: none !important;
     }
 
-    /* Lists */
     ul[data-item].item-hidden, ol[data-item].item-hidden {
       display: none !important;
     }
 
-    /* Infobox rows: max-height doesn't work on <tr>, use display:none */
     tr[data-item].item-hidden {
       display: none;
     }
 
-    /* Paragraphs whose every sentence span is hidden — collapse the <p> shell */
     p.sentences-all-hidden {
       display: none;
     }
@@ -184,23 +172,6 @@
       clear: both;
     }
 
-    /* Simplified view: hide images and infobox so zoom calculation is pure text */
-    figure, #sec-infobox {
-      display: none !important;
-    }
-
-    /* Debug: shows the intended text boundary (90% width, full height, centered) */
-    #debug-box {
-      position: absolute;
-      top: 0;
-      left: 5%;
-      width: 90%;
-      height: 100%;
-      border: 2px solid red;
-      pointer-events: none;
-      z-index: 9999;
-      box-sizing: border-box;
-    }
 
     /* Loading */
     #loading {
@@ -214,25 +185,24 @@
 <body>
 <div id="app">
 
-  <!-- Left: compression scrollbar -->
-  <div id="compression-bar">
-    <div class="bar-label">Full<br>article</div>
-    <div id="compress-track">
-      <div id="compress-thumb">
-        <div id="step-label">Full article</div>
-      </div>
-    </div>
-    <div class="bar-label">Title<br>only</div>
-  </div>
-
-  <!-- Right: article reading area -->
+  <!-- Full-viewport article reading area -->
   <div id="article-container">
-    <div id="debug-box"></div>
     <div id="zoom-content">
       <div id="title-area"></div>
       <div class="mw-content-ltr mw-parser-output" lang="en" dir="ltr" id="content-area">
         <div id="loading">Loading article…</div>
       </div>
+    </div>
+
+    <!-- Right-side compression indicator -->
+    <div id="summary-indicator">
+      <div class="ind-label">Title</div>
+      <div id="ind-track">
+        <div id="ind-thumb">
+          <div id="step-label">Title only</div>
+        </div>
+      </div>
+      <div class="ind-label">Full</div>
     </div>
   </div>
 
@@ -242,19 +212,19 @@
   let TOTAL_STEPS = 0;
   let articleData = null;
 
-  // ── Compression scrollbar logic ──
+  // ── Indicator logic ──
 
-  const track    = document.getElementById('compress-track');
-  const thumb    = document.getElementById('compress-thumb');
+  const indTrack  = document.getElementById('ind-track');
+  const indThumb  = document.getElementById('ind-thumb');
   const stepLabel = document.getElementById('step-label');
 
-  // step=0 → full article (thumb at top, f=0)
-  // step=TOTAL_STEPS → title only (thumb at bottom, f=1)
+  // thumb at top (f=0) → title only (step=TOTAL_STEPS)
+  // thumb at bottom (f=1) → full article (step=0)
   function fractionToStep(f) {
-    return Math.round(f * TOTAL_STEPS);
+    return Math.round((1 - f) * TOTAL_STEPS);
   }
   function stepToFraction(step) {
-    return TOTAL_STEPS > 0 ? step / TOTAL_STEPS : 0;
+    return TOTAL_STEPS > 0 ? 1 - step / TOTAL_STEPS : 0;
   }
 
   function computeStepLabel(step) {
@@ -262,7 +232,6 @@
     if (step === 0) return 'Full article';
     if (step >= TOTAL_STEPS) return 'Title only';
 
-    // Find which section is currently being compressed (the boundary section)
     let remaining = step;
     for (const section of articleData.sections) {
       const L = section.removal_sequence.length;
@@ -279,28 +248,28 @@
 
   function setThumbFraction(f) {
     f = Math.max(0, Math.min(1, f));
-    thumb.style.top = (f * 100) + '%';
+    indThumb.style.top = (f * 100) + '%';
     const step = fractionToStep(f);
     stepLabel.textContent = computeStepLabel(step);
     updateState(step);
   }
 
   function trackFractionFromEvent(e) {
-    const rect = track.getBoundingClientRect();
+    const rect = indTrack.getBoundingClientRect();
     return (e.clientY - rect.top) / rect.height;
   }
 
   // Click on track
-  track.addEventListener('click', e => {
-    if (e.target === thumb) return;
+  indTrack.addEventListener('click', e => {
+    if (e.target === indThumb) return;
     setThumbFraction(trackFractionFromEvent(e));
   });
 
   // Drag thumb
   let dragging = false;
-  thumb.addEventListener('mousedown', e => {
+  indThumb.addEventListener('mousedown', e => {
     dragging = true;
-    thumb.classList.add('dragging');
+    indThumb.classList.add('dragging');
     e.preventDefault();
   });
   document.addEventListener('mousemove', e => {
@@ -310,44 +279,35 @@
   document.addEventListener('mouseup', () => {
     if (!dragging) return;
     dragging = false;
-    thumb.classList.remove('dragging');
+    indThumb.classList.remove('dragging');
   });
 
-  // Scroll wheel on the compression bar
-  // scroll down → compress more → increase step
-  document.getElementById('compression-bar').addEventListener('wheel', e => {
+  // Scroll wheel anywhere on the page — scroll down = more content (lower step)
+  document.addEventListener('wheel', e => {
     e.preventDefault();
-    const delta = e.deltaY > 0 ? 1 : -1;
+    const delta = e.deltaY > 0 ? -1 : 1;
     const newStep = Math.max(0, Math.min(TOTAL_STEPS, currentStep + delta));
     setThumbFraction(stepToFraction(newStep));
   }, { passive: false });
 
-  // Touch support
+  // Touch support on the article
   let touchStartY = null;
   let touchStartFraction = null;
-  document.getElementById('compression-bar').addEventListener('touchstart', e => {
+  document.getElementById('article-container').addEventListener('touchstart', e => {
     touchStartY = e.touches[0].clientY;
     touchStartFraction = stepToFraction(currentStep);
     e.preventDefault();
   }, { passive: false });
-  document.getElementById('compression-bar').addEventListener('touchmove', e => {
-    const rect = track.getBoundingClientRect();
+  document.getElementById('article-container').addEventListener('touchmove', e => {
+    const rect = indTrack.getBoundingClientRect();
     const dy = e.touches[0].clientY - touchStartY;
     setThumbFraction(touchStartFraction + dy / rect.height);
     e.preventDefault();
   }, { passive: false });
 
   // ── State computation ──
-  // sections are ordered least→most important (index 0 = first to be fully removed).
-  // step=0: all sections at full text (versionIdx=0).
-  // step=total_steps: all sections hidden (versionIdx=removal_sequence.length).
-  // In between, the "boundary" section is being incrementally compressed.
 
   function stateAtStep(sections, step) {
-    // Returns Map<sectionId, versionIdx>
-    // versionIdx=0: full text
-    // 0<versionIdx<seqLen: partially compressed (first versionIdx items hidden)
-    // versionIdx>=seqLen: section hidden
     const result = new Map();
     let remaining = step;
     let pastBoundary = false;
@@ -357,7 +317,7 @@
       let versionIdx;
 
       if (pastBoundary) {
-        versionIdx = 0; // more-important sections stay at full text
+        versionIdx = 0;
       } else if (remaining === 0) {
         versionIdx = 0;
         pastBoundary = true;
@@ -365,7 +325,7 @@
         versionIdx = remaining;
         pastBoundary = true;
       } else {
-        versionIdx = L; // fully consumed → section hidden
+        versionIdx = L;
         remaining -= L;
       }
 
@@ -375,9 +335,9 @@
   }
 
   // ── Fit article to viewport ──
-  // Two-pass zoom: measure height at target width, expand width by 1/√scale so text
-  // reflows onto fewer lines, then zoom to fit. The √scale expansion is optimal for
-  // linear text (balances height and width constraints) and keeps visual width ≤ 90% W.
+  // Two-pass: measure height at target width, expand width by 1/√scale so text
+  // reflows onto fewer lines, then scale to fit. transform:scale() is used instead
+  // of CSS zoom because transform never affects scrollHeight — measurements are exact.
 
   function fitToScreen() {
     const zoomContent = document.getElementById('zoom-content');
@@ -388,35 +348,30 @@
     const H = container.clientHeight;
     const targetVisualWidth = W * 0.9;
 
-    // Reset transform so scrollHeight is never affected by a stale scale.
-    // transform: scale() is the key insight: unlike CSS zoom, transform never
-    // affects scrollHeight, so measurements are always exact pre-transform values.
+    // Reset transform so scrollHeight is unaffected by any previous scale.
     zoomContent.style.transform = 'none';
     zoomContent.style.width = targetVisualWidth + 'px';
     void zoomContent.offsetHeight; // force layout
     const h1 = zoomContent.scrollHeight;
 
     if (h1 <= H) {
-      // Content fits — center it.
       zoomContent.style.left = Math.round((W - targetVisualWidth) / 2) + 'px';
       return;
     }
 
-    // Pass 2: expand width by 1/√scale1 so text reflows onto fewer lines.
-    // The cap ensures visual width ≤ targetVisualWidth (preserving side margins).
+    // Expand width by 1/√scale1 to reduce line count before scaling.
     const scale1 = H / h1;
     const expandedWidth = targetVisualWidth / Math.sqrt(scale1);
     zoomContent.style.width = expandedWidth + 'px';
     void zoomContent.offsetHeight; // force layout
     const h2 = zoomContent.scrollHeight;
 
-    // Since transform never affects scrollHeight, H / h2 is the exact scale needed.
+    // transform never affects scrollHeight, so H / h2 is exact.
     // Cap at √scale1 to guarantee visual width ≤ targetVisualWidth.
     const scale2 = Math.min(H / h2, Math.sqrt(scale1));
     const visualWidth = expandedWidth * scale2;
 
-    // With transform-origin: top left, the element's top-left corner stays at `left`.
-    // So left = (W - visualWidth) / 2 gives perfect centering — no division by scale.
+    // transform-origin: top left — left positions the top-left corner exactly.
     zoomContent.style.left = Math.round((W - visualWidth) / 2) + 'px';
     zoomContent.style.transform = `scale(${scale2})`;
   }
@@ -449,10 +404,9 @@
           el.classList.toggle('item-hidden', hiddenItems.has(el.dataset.item));
         });
 
-        // Hide paragraphs whose every sentence span is now hidden
         sectionDiv.querySelectorAll('p').forEach(p => {
           const spans = p.querySelectorAll('span[data-item]');
-          if (!spans.length) return; // single-sentence p (data-item on <p> itself) — handled above
+          if (!spans.length) return;
           const allHidden = Array.from(spans).every(s => s.classList.contains('item-hidden'));
           p.classList.toggle('sentences-all-hidden', allHidden);
         });
@@ -473,18 +427,14 @@
     const contentArea = document.getElementById('content-area');
     contentArea.innerHTML = '';
 
-    // Inject template CSS (infobox, images, etc.)
     if (articleData.styles_html) {
       const tmp = document.createElement('div');
       tmp.innerHTML = articleData.styles_html;
       tmp.querySelectorAll('style').forEach(s => document.head.appendChild(s));
     }
 
-    // Render title
     titleArea.innerHTML = articleData.title_html || '';
 
-    // Render sections in their original Wikipedia article order (importance ranking
-    // only affects stateAtStep, not visual position).
     const renderOrder = [...articleData.sections].sort(
       (a, b) => (a.original_index ?? 0) - (b.original_index ?? 0)
     );
@@ -505,8 +455,8 @@
     }
 
     requestAnimationFrame(() => {
-      updateState(0, true);
-      stepLabel.textContent = computeStepLabel(0);
+      updateState(TOTAL_STEPS, true);
+      stepLabel.textContent = computeStepLabel(TOTAL_STEPS);
       fitToScreen();
     });
   }

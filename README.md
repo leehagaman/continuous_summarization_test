@@ -21,7 +21,7 @@ OPENROUTER_API_KEY=sk-or-...
 **Step 1 — Generate the compression data** (makes 9 LLM calls, costs ~$0.001):
 
 ```bash
-LLM_MODEL=deepseek/deepseek-v3.2 npm run preprocess
+LLM_MODEL=deepseek/deepseek-v3.2 npm run preprocess; npm run serve
 ```
 
 This reads `downloaded_htmls/Apollo 6 - Wikipedia.html`, extracts ~40 elements (paragraphs, images, section headings, infobox), and iteratively asks the LLM which elements to remove at each step. Output is saved to `article.json`.
