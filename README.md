@@ -1,4 +1,4 @@
-# Scroll News
+# Continuous Summarization Test
 
 A demo that lets you scroll through a Wikipedia article as it compresses — from the full text down to just the title.
 
@@ -49,7 +49,7 @@ At each step the LLM receives the entire current article HTML and removes approx
 ## Project structure
 
 ```
-scroll_news/
+continuous_summarization_test/
 ├── preprocess.js                        # Parses HTML, runs iterative LLM compression, writes article.json
 ├── prompts.js                           # LLM prompt templates
 ├── index.html                           # The website (vanilla JS, no build step)

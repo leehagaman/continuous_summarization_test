@@ -1,5 +1,5 @@
 {
-  "name": "scroll-news",
+  "name": "continuous-summarization-test",
   "version": "1.0.0",
   "description": "Wikipedia article scroll compression demo",
   "scripts": {
