@@ -16,6 +16,8 @@ Create a `.env` file with your [OpenRouter](https://openrouter.ai) API key:
 OPENROUTER_API_KEY=sk-or-...
 ```
 
+Download a wikipedia html file and place it in downloaded_htmls (preferably one that's not too long, since this is designed to have it fit all on the screen when zoomed out).
+
 ## Usage
 
 **Step 1 — Generate the compression data:**
